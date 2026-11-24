@@ -7,7 +7,10 @@ DEVICE="ASUSTeK Computer Inc. N-KEY Device"
 PRESET="Dungeon Defenders"
 TIMEOUT=5  # seconds to wait for device enumeration
 
-systemctl --user restart openrazer-daemon.service || true
+# OpenRazer is only installed on machines that use it.
+if [[ $(systemctl --user show -p LoadState --value openrazer-daemon.service 2>/dev/null) == loaded ]]; then
+    systemctl --user restart openrazer-daemon.service || true
+fi
 input-remapper-restart
 
 # Wait for the device to be enumerated

@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 
-# Restart the user input-remapper service without racing its system-bus name.
+# Restart input-remapper without racing its system-bus name.
 # A plain `systemctl restart` can start the new process while the old one
 # still owns inputremapper.Control. The new process is queued (RequestName
 # reply 2), treats that as fatal, and exits. input-remapper-control then
 # cannot activate the name and will report "Daemon missing" until restarted
 # by hand.
+#
+# The packaged unit is a system service on some machines and a user service
+# on others. Restart the one that is running.
 
 set -euo pipefail
 IFS=$'\n\t'
@@ -28,13 +31,28 @@ wait_until_free() {
     return 1
 }
 
-systemctl --user stop input-remapper.service || true
+# Prefer a running unit. Fall back to a loaded one, user service first,
+# because that is the layout this script was written for.
+if systemctl --user is-active --quiet input-remapper.service 2>/dev/null; then
+    ctl=(systemctl --user)
+elif systemctl is-active --quiet input-remapper.service 2>/dev/null; then
+    ctl=(systemctl)
+elif systemctl --user show -p LoadState --value input-remapper.service 2>/dev/null | grep -qx loaded; then
+    ctl=(systemctl --user)
+elif systemctl show -p LoadState --value input-remapper.service 2>/dev/null | grep -qx loaded; then
+    ctl=(systemctl)
+else
+    echo "input-remapper service is not installed." >&2
+    exit 1
+fi
+
+"${ctl[@]}" stop input-remapper.service || true
 wait_until_free
-systemctl --user reset-failed input-remapper.service || true
+"${ctl[@]}" reset-failed input-remapper.service || true
 
 started=0
 for _attempt in $(seq 1 5); do
-    systemctl --user start input-remapper.service || true
+    "${ctl[@]}" start input-remapper.service || true
     for _hello in $(seq 1 30); do
         if /usr/bin/input-remapper-control --command hello >/dev/null 2>&1; then
             started=1
@@ -44,8 +62,8 @@ for _attempt in $(seq 1 5); do
     done
 
     # Start raced the name release. Drop it and try again once the name is free.
-    systemctl --user stop input-remapper.service || true
-    systemctl --user reset-failed input-remapper.service || true
+    "${ctl[@]}" stop input-remapper.service || true
+    "${ctl[@]}" reset-failed input-remapper.service || true
     wait_until_free || true
 done
 

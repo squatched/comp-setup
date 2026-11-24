@@ -4,11 +4,16 @@ set -euo pipefail
 IFS=$'\n\t'
 
 # Ensure that all the USB related daemons are restarted and fresh.
-systemctl --user restart openrazer-daemon.service || true
+# OpenRazer is only installed on machines that use it.
+if [[ $(systemctl --user show -p LoadState --value openrazer-daemon.service 2>/dev/null) == loaded ]]; then
+    systemctl --user restart openrazer-daemon.service || true
+fi
 input-remapper-restart
 
 # The G604 and the Naga are alternatives. Start FFXIV on each one that is
-# plugged in, and on the Tartarus when that is plugged in too.
+# plugged in, and on whichever Tartarus is plugged in. The Pro is a different
+# device from the V2: its keypad keys and its thumb stick are separate nodes,
+# so it has its own preset.
 start_if_present() {
     local device=$1
     local preset=$2
@@ -27,6 +32,7 @@ mouse_started=0
 start_if_present "Logitech G604 " "FFXIV" && mouse_started=1 || true
 start_if_present "Razer Razer Naga V2 Pro" "FFXIV" && mouse_started=1 || true
 start_if_present "Razer Razer Tartarus V2" "FFXIV" || true
+start_if_present "Razer Razer Tartarus Pro" "FFXIV" || true
 
 if (( mouse_started == 0 )); then
     echo "Neither the G604 nor the Naga V2 Pro is connected." >&2

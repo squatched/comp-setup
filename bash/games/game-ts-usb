@@ -4,7 +4,10 @@ set -euo pipefail
 IFS=$'\n\t'
 
 # Ensure that all the USB related daemons are restarted and fresh.
-systemctl --user restart openrazer-daemon.service || true
+# OpenRazer is only installed on machines that use it.
+if [[ $(systemctl --user show -p LoadState --value openrazer-daemon.service 2>/dev/null) == loaded ]]; then
+    systemctl --user restart openrazer-daemon.service || true
+fi
 input-remapper-restart
 
 # Load American Truck Sim presets.
