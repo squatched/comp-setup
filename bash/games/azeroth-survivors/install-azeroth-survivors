@@ -7,7 +7,10 @@
 # the NAS instead. If that account needs the NAS and the NAS is not
 # available, the script stops.
 # Only squatched launches the shared directory and gets the Syncthing save
-# folder. Every other account launches through a link named for that
+# folder. That folder must already be shared to this device. The script
+# accepts the share and does not create another Syncthing folder. Syncthing
+# does not sync .stignore, so the script copies the shared stignore file
+# there. Every other account launches through a link named for that
 # account, so Steam gives it a separate save. Steam's default compatibility
 # tool is left in place. Character saves are not copied.
 
@@ -32,10 +35,13 @@ ${ART_DIR}. A per-game compatibility tool is removed so Steam uses the
 account default.
 
 squatched launches the shared install. Its Syncthing folder
-"${SYNC_LABEL}" follows that account's character save. Any other account
-launches ~/Games/AzerothSurvivors-<account>, a link to the same files, and
-keeps its own saves. The NAS and Syncthing are left alone for those
-accounts.
+"${SYNC_LABEL}" must already be shared to this device, usually from the
+NAS. The script accepts that share and points it at this account's
+character save. It copies the synced stignore file to .stignore in that
+folder. It does not create a new Syncthing folder. Any other
+account launches ~/Games/AzerothSurvivors-<account>, a link to the same
+files, and keeps its own saves. The NAS and Syncthing are left alone for
+those accounts.
 
 If Steam is open, the script asks you to quit it before saving the library
 entry. Character saves are not copied.
@@ -116,11 +122,10 @@ import filecmp
 import json
 import os
 import re
-import secrets
 import shutil
-import string
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -187,6 +192,10 @@ def unsigned_appid(raw):
 
 def steam_running():
     proc = Path("/proc")
+    # Current Steam is steamrt64/steam. Matching the shorter "steam" prefix
+    # would also match steamwebhelper, which is not the client itself.
+    client = re.compile(r"(?:ubuntu12_32|steamrt64)/steam(?:\s|$)")
+    wrapper = re.compile(r"/steam\.sh(?:\s|$)")
     for entry in proc.iterdir():
         if not entry.name.isdigit():
             continue
@@ -194,7 +203,7 @@ def steam_running():
             command = (entry / "cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace")
         except OSError:
             continue
-        if "ubuntu12_32/steam" in command or command.strip().endswith("/steam"):
+        if client.search(command) or wrapper.search(command) or command.strip().endswith("/steam"):
             return True
     return False
 
@@ -619,18 +628,6 @@ def api(address, api_key, method, path, body=None):
     return json.loads(raw)
 
 
-def folder_id(existing_ids):
-    alphabet = string.ascii_lowercase + string.digits
-
-    def part():
-        return "".join(secrets.choice(alphabet) for _ in range(5))
-
-    while True:
-        candidate = f"{part()}-{part()}"
-        if candidate not in existing_ids and candidate != "default":
-            return candidate
-
-
 def blank_device(device):
     return {
         "deviceID": device["deviceID"],
@@ -693,24 +690,44 @@ def new_folder(address, api_key, folder_id_value, template, save_dir):
     return folder
 
 
-def pending_id(address, api_key):
-    pending = api(address, api_key, "GET", "/rest/cluster/pending/folders") or {}
+def pending_labels(info):
+    labels = []
+
+    def walk(node):
+        if isinstance(node, dict):
+            label = node.get("label")
+            if isinstance(label, str) and label.strip():
+                labels.append(label.strip())
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value)
+
+    walk(info)
+    return labels
+
+
+def pending_folder_id(pending):
     found = []
-    for folder_id_value, info in pending.items():
-        labels = []
-        if isinstance(info, dict):
-            if info.get("label"):
-                labels.append(info["label"])
-            offered = info.get("offeredBy") or {}
-            if isinstance(offered, dict):
-                for meta in offered.values():
-                    if isinstance(meta, dict) and meta.get("label"):
-                        labels.append(meta["label"])
-        if SYNC_LABEL in labels:
+    for folder_id_value, info in (pending or {}).items():
+        if SYNC_LABEL in pending_labels(info):
             found.append(folder_id_value)
     if len(found) > 1:
         fail(f'More than one pending Syncthing folder is named "{SYNC_LABEL}".')
     return found[0] if found else None
+
+
+def wait_for_pending_folder(address, api_key):
+    # A share from the NAS can take a few seconds to show up. Adding a
+    # folder during that gap is what leaves a second copy to untangle.
+    for attempt in range(10):
+        offered = pending_folder_id(api(address, api_key, "GET", "/rest/cluster/pending/folders"))
+        if offered:
+            return offered
+        if attempt < 9:
+            time.sleep(2)
+    return None
 
 
 def prepare_save_dir(save_dir):
@@ -718,39 +735,83 @@ def prepare_save_dir(save_dir):
     (save_dir / ".stfolder").mkdir(exist_ok=True)
 
 
+def scan_folder(address, api_key, folder_id):
+    api(address, api_key, "POST", "/rest/db/scan?folder=" + urllib.parse.quote(folder_id))
+
+
+def install_stignore(address, api_key, folder_id, save_dir):
+    # Syncthing never syncs .stignore. The shared template is named stignore.
+    source = save_dir / "stignore"
+    target = save_dir / ".stignore"
+    deadline = time.monotonic() + 60
+    while not source.is_file():
+        if time.monotonic() >= deadline:
+            fail(f"Synced ignore file is missing: {source}. .stignore was not written.")
+        time.sleep(1)
+    if target.is_file() and filecmp.cmp(source, target, shallow=False):
+        print(f"Syncthing ignore file {target.name} already matches {source.name}")
+        return
+    shutil.copyfile(source, target)
+    print(f"Copied {source.name} to {target.name} in {save_dir}")
+    scan_folder(address, api_key, folder_id)
+
+
+def accept_offered_folder(address, api_key, folders, offered, save_dir):
+    template = template_folder(folders)
+    folder = new_folder(address, api_key, offered, template, save_dir)
+    api(address, api_key, "POST", "/rest/config/folders", folder)
+    stored = api(address, api_key, "GET", "/rest/config/folders")
+    labeled = [item for item in stored if item.get("label") == SYNC_LABEL]
+    for extra in labeled:
+        if extra.get("id") == offered:
+            continue
+        api(address, api_key, "DELETE", "/rest/config/folders/" + urllib.parse.quote(extra["id"]))
+        print(f'Removed extra Syncthing folder "{SYNC_LABEL}" ({extra["id"]}).')
+    matched = [item for item in labeled if item.get("id") == offered]
+    if len(matched) != 1 or Path(matched[0].get("path", "")).resolve() != save_dir:
+        fail(
+            f'Accepting "{SYNC_LABEL}" did not keep shared folder {offered}. '
+            "A new Syncthing folder was not left in place."
+        )
+    scan_folder(address, api_key, offered)
+    print(f'Accepted Syncthing folder "{SYNC_LABEL}" ({offered}) at {save_dir}')
+    install_stignore(address, api_key, offered, save_dir)
+
+
 def hook_syncthing(save_dir):
     address, api_key = syncthing_api()
     folders = api(address, api_key, "GET", "/rest/config/folders")
     local = next((folder for folder in folders if folder.get("label") == SYNC_LABEL), None)
-    prepare_save_dir(save_dir)
     if local is not None:
+        offered = pending_folder_id(api(address, api_key, "GET", "/rest/cluster/pending/folders"))
+        if offered and local.get("id") != offered:
+            fail(
+                f'Syncthing folder "{SYNC_LABEL}" is already {local["id"]} on this device, '
+                f"but the folder shared here is {offered}. "
+                "No folder was added or changed."
+            )
+        prepare_save_dir(save_dir)
         current = Path(local["path"]).resolve()
         if current != save_dir:
             local["path"] = str(save_dir)
             local["label"] = SYNC_LABEL
             local["paused"] = False
-            api(address, api_key, "PUT", f"/rest/config/folders/{local['id']}", local)
-            print(f'Mapped Syncthing folder "{SYNC_LABEL}" to {save_dir}')
+            api(address, api_key, "PUT", f"/rest/config/folders/{urllib.parse.quote(local['id'])}", local)
+            print(f'Mapped Syncthing folder "{SYNC_LABEL}" ({local["id"]}) to {save_dir}')
         else:
-            print(f'Syncthing folder "{SYNC_LABEL}" already points at {save_dir}')
-        api(address, api_key, "POST", "/rest/db/scan?folder=" + urllib.parse.quote(local["id"]))
+            print(f'Syncthing folder "{SYNC_LABEL}" ({local["id"]}) already points at {save_dir}')
+        scan_folder(address, api_key, local["id"])
+        install_stignore(address, api_key, local["id"], save_dir)
         return
-    template = template_folder(folders)
-    offered = pending_id(address, api_key)
-    folder = new_folder(
-        address,
-        api_key,
-        offered or folder_id({item["id"] for item in folders}),
-        template,
-        save_dir,
-    )
-    api(address, api_key, "POST", "/rest/config/folders", folder)
-    api(address, api_key, "POST", "/rest/db/scan?folder=" + urllib.parse.quote(folder["id"]))
-    if offered:
-        print(f'Accepted Syncthing folder "{SYNC_LABEL}" at {save_dir}')
-    else:
-        print(f'Added Syncthing folder "{SYNC_LABEL}" at {save_dir}')
-        print("Other devices will offer this folder. Accept it there, or run this script on that machine.")
+    offered = wait_for_pending_folder(address, api_key)
+    if not offered:
+        fail(
+            f'"{SYNC_LABEL}" is not waiting to be accepted on this device. '
+            "Share that folder from the NAS, then run this again. "
+            "A new Syncthing folder was not created."
+        )
+    prepare_save_dir(save_dir)
+    accept_offered_folder(address, api_key, folders, offered, save_dir)
 
 
 def main():
