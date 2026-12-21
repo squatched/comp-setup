@@ -1,0 +1,80 @@
+[
+    {
+        "input_combination": [
+            {
+                "type": 1,
+                "code": 277,
+                "origin_hash": "8b7133653d9ab6324e155cfddbcaf04d"
+            }
+        ],
+        "target_uinput": "keyboard",
+        "output_symbol": "Control_L + Prior",
+        "name": "G5",
+        "mapping_type": "key_macro"
+    },
+    {
+        "input_combination": [
+            {
+                "type": 1,
+                "code": 278,
+                "origin_hash": "8b7133653d9ab6324e155cfddbcaf04d"
+            }
+        ],
+        "target_uinput": "keyboard",
+        "output_symbol": "disable",
+        "name": "G6",
+        "mapping_type": "key_macro"
+    },
+    {
+        "input_combination": [
+            {
+                "type": 1,
+                "code": 276,
+                "origin_hash": "8b7133653d9ab6324e155cfddbcaf04d"
+            }
+        ],
+        "target_uinput": "mouse",
+        "output_symbol": "key(BTN_EXTRA).hold(key_down(BTN_LEFT).wait(15).key_up(BTN_LEFT).wait(35))",
+        "name": "G7",
+        "mapping_type": "key_macro"
+    },
+    {
+        "input_combination": [
+            {
+                "type": 1,
+                "code": 280,
+                "origin_hash": "8b7133653d9ab6324e155cfddbcaf04d"
+            }
+        ],
+        "target_uinput": "keyboard",
+        "output_symbol": "Control_L + Next",
+        "name": "G8",
+        "mapping_type": "key_macro"
+    },
+    {
+        "input_combination": [
+            {
+                "type": 1,
+                "code": 281,
+                "origin_hash": "8b7133653d9ab6324e155cfddbcaf04d"
+            }
+        ],
+        "target_uinput": "keyboard",
+        "output_symbol": "disable",
+        "name": "G9",
+        "mapping_type": "key_macro"
+    },
+    {
+        "input_combination": [
+            {
+                "type": 1,
+                "code": 275,
+                "origin_hash": "8b7133653d9ab6324e155cfddbcaf04d"
+            }
+        ],
+        "target_uinput": "mouse",
+        "output_symbol": "key(BTN_SIDE).toggle(key_down(BTN_LEFT).wait(15).key_up(BTN_LEFT).wait(35)).key(BTN_SIDE)",
+        "name": "G4",
+        "mapping_type": "key_macro"
+    }
+]

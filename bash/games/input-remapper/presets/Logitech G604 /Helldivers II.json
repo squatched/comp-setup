@@ -3,8 +3,8 @@
         "input_combination": [
             {
                 "type": 1,
-                "code": 287,
-                "origin_hash": "021f0e1c3fe72030e9e1e3377287f1e5"
+                "code": 281,
+                "origin_hash": "8b7133653d9ab6324e155cfddbcaf04d"
             }
         ],
         "target_uinput": "keyboard",
@@ -16,8 +16,8 @@
         "input_combination": [
             {
                 "type": 1,
-                "code": 286,
-                "origin_hash": "021f0e1c3fe72030e9e1e3377287f1e5"
+                "code": 280,
+                "origin_hash": "8b7133653d9ab6324e155cfddbcaf04d"
             }
         ],
         "target_uinput": "keyboard",
@@ -29,8 +29,8 @@
         "input_combination": [
             {
                 "type": 1,
-                "code": 285,
-                "origin_hash": "021f0e1c3fe72030e9e1e3377287f1e5"
+                "code": 276,
+                "origin_hash": "8b7133653d9ab6324e155cfddbcaf04d"
             }
         ],
         "target_uinput": "keyboard",
@@ -42,8 +42,8 @@
         "input_combination": [
             {
                 "type": 1,
-                "code": 284,
-                "origin_hash": "021f0e1c3fe72030e9e1e3377287f1e5"
+                "code": 278,
+                "origin_hash": "8b7133653d9ab6324e155cfddbcaf04d"
             }
         ],
         "target_uinput": "keyboard",
@@ -55,8 +55,8 @@
         "input_combination": [
             {
                 "type": 1,
-                "code": 283,
-                "origin_hash": "021f0e1c3fe72030e9e1e3377287f1e5"
+                "code": 277,
+                "origin_hash": "8b7133653d9ab6324e155cfddbcaf04d"
             }
         ],
         "target_uinput": "keyboard",
@@ -68,8 +68,8 @@
         "input_combination": [
             {
                 "type": 1,
-                "code": 282,
-                "origin_hash": "021f0e1c3fe72030e9e1e3377287f1e5"
+                "code": 275,
+                "origin_hash": "8b7133653d9ab6324e155cfddbcaf04d"
             }
         ],
         "target_uinput": "keyboard",
