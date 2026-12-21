@@ -3,7 +3,10 @@
 set -euo pipefail
 IFS=$'\n\t'
 
+# Upstream horizoverlay has no Beastmaster icon yet. Each combat update logs
+# "Cannot find module './bst.png'". Drop that line until the overlay ships one.
 GDK_DPI_SCALE=0.8 hudkit http://proxy.iinact.com/overlay/horizoverlay/?HOST_PORT=ws://127.0.0.1:10501/ 2>&1 | sed --unbuffered --regexp-extended --expression='
     /^CONSOLE NETWORK ERROR WebSocket connection to '\''ws:\/\/127\.0\.0\.1:[[:digit:]]+\/MiniParse'\'' failed: .+$/d;
     /^http:\/\/proxy.iinact.com\/overlay\/horizoverlay\/static\/js\/main.2398fbdb.js:2:[[:digit:]]+: CONSOLE LOG \[object Event\]$/d;
+    /^http:\/\/proxy.iinact.com\/overlay\/horizoverlay\/static\/js\/main\.[0-9a-f]+\.js:2:[[:digit:]]+: CONSOLE ERROR Error: Cannot find module '\''\.\/bst\.png'\''$/d;
 '
